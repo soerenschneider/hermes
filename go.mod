@@ -1,8 +1,6 @@
 module github.com/soerenschneider/hermes
 
-go 1.22.7
-
-toolchain go1.23.2
+go 1.24
 
 require (
 	github.com/cenkalti/backoff/v4 v4.3.0
@@ -57,7 +55,7 @@ require (
 	github.com/jinzhu/inflection v1.0.0 // indirect
 	github.com/jordan-wright/email v4.0.1-0.20210109023952-943e75fe5223+incompatible // indirect
 	github.com/josharian/intern v1.0.0 // indirect
-	github.com/klauspost/compress v1.17.9 // indirect
+	github.com/klauspost/compress v1.18.7 // indirect
 	github.com/leodido/go-urn v1.4.0 // indirect
 	github.com/mailru/easyjson v0.7.7 // indirect
 	github.com/mattn/go-colorable v0.1.13 // indirect
