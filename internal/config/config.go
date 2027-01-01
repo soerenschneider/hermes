@@ -51,9 +51,9 @@ type TelegramConf struct {
 
 type EmailConf struct {
 	ServiceUri string   `yaml:"uri" validate:"required"`
-	Sender     string   `yaml:"token" validate:"required"`
+	Sender     string   `yaml:"sender" validate:"required"`
 	Receivers  []string `yaml:"receivers" validate:"required"`
-	Host       string   `yaml:"receiver" validate:"required"`
+	Host       string   `yaml:"host" validate:"required"`
 
 	UserName     string `yaml:"user_name" validate:"required_without=UserNameFile"`
 	UserNameFile string `yaml:"user_name_file" validate:"required_without=UserName,omitempty,file"`

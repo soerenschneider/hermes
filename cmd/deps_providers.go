@@ -2,7 +2,9 @@ package main
 
 import (
 	"fmt"
+	"net"
 	"os"
+	"strings"
 
 	"github.com/hashicorp/go-retryablehttp"
 	"github.com/soerenschneider/hermes/internal/config"
@@ -37,7 +39,7 @@ func buildGotify(conf *config.Config, n map[string]notification.NotificationProv
 
 		gotify, err := notification.NewGotify(t.GotifyAddr, token, defaultHttpClient)
 		if err != nil {
-			errs = multierr.Append(errs, fmt.Errorf("can not build telegram notififer: %w", err))
+			errs = multierr.Append(errs, fmt.Errorf("can not build gotify notifier: %w", err))
 			continue
 		}
 
@@ -102,14 +104,20 @@ func buildTelegram(conf *config.Config, n map[string]notification.NotificationPr
 func buildEmail(conf *config.Config, n map[string]notification.NotificationProvider) error {
 	var errs error
 	for _, e := range conf.Email {
-		mail := mail.New(e.Sender, e.Host)
+		userName, err := returnValueOrFileContent(e.UserName, e.UserNameFile)
+		if err != nil {
+			errs = multierr.Append(errs, err)
+			continue
+		}
+
 		password, err := returnValueOrFileContent(e.Password, e.PasswordFile)
 		if err != nil {
 			errs = multierr.Append(errs, err)
 			continue
 		}
 
-		mail.AuthenticateSMTP("", e.UserName, password, e.Host)
+		mail := mail.New(e.Sender, e.Host)
+		mail.AuthenticateSMTP("", userName, password, smtpAuthHost(e.Host))
 		mail.AddReceivers(e.Receivers...)
 		_, ok := n[e.ServiceUri]
 		if ok {
@@ -122,11 +130,27 @@ func buildEmail(conf *config.Config, n map[string]notification.NotificationProvi
 	return errs
 }
 
+// returnValueOrFileContent returns val if it is set, otherwise the content of file.
+// Surrounding whitespace is trimmed from the file content, as secret files usually
+// end with a newline that would otherwise become part of the secret.
 func returnValueOrFileContent(val, file string) (string, error) {
-	if len(val) == 0 {
-		data, err := os.ReadFile(file)
-		return string(data), err
+	if len(val) > 0 {
+		return val, nil
 	}
 
-	return val, nil
+	data, err := os.ReadFile(file)
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(string(data)), nil
+}
+
+// smtpAuthHost returns the host part of an SMTP address ("host:port"), which is
+// what net/smtp's PlainAuth compares against the server's name.
+func smtpAuthHost(addr string) string {
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		return addr
+	}
+	return host
 }
