@@ -40,7 +40,7 @@ func NewGotify(baseUrl string, token string, client HttpClient) (*Gotify, error)
 }
 
 func (a *Gotify) Send(ctx context.Context, subject, message string) error {
-	request, err := a.getRequest(ctx, message, subject)
+	request, err := a.getRequest(ctx, subject, message)
 	if err != nil {
 		return err
 	}
