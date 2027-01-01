@@ -87,12 +87,17 @@ func TestHttpServer_ServesTLS(t *testing.T) {
 		Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS13}},
 	}
 
-	var resp *http.Response
+	var statusCode int
+	var servedOverTls bool
 	require.Eventually(t, func() bool {
-		resp, err = client.Get("https://" + addr + "/health")
-		return err == nil
-	}, 3*time.Second, 50*time.Millisecond, "TLS request failed: %v", err)
-	defer resp.Body.Close()
-	require.Equal(t, http.StatusOK, resp.StatusCode)
-	require.NotNil(t, resp.TLS, "response must have been served over TLS")
+		resp, err := client.Get("https://" + addr + "/health")
+		if err != nil {
+			return false
+		}
+		defer func() { _ = resp.Body.Close() }()
+		statusCode, servedOverTls = resp.StatusCode, resp.TLS != nil
+		return true
+	}, 3*time.Second, 50*time.Millisecond, "TLS request failed")
+	require.Equal(t, http.StatusOK, statusCode)
+	require.True(t, servedOverTls, "response must have been served over TLS")
 }
