@@ -15,7 +15,7 @@ type Config struct {
 	Telegram []TelegramConf `yaml:"telegram" validate:"dive"`
 	Email    []EmailConf    `yaml:"email" validate:"dive"`
 
-	EventSourceImpl []string   `yaml:"events_impl" validate:"required,dive,oneof=kafka rabbitmq http"`
+	EventSourceImpl []string   `yaml:"events_impl" validate:"required,dive,oneof=kafka rabbitmq http smtp"`
 	Kafka           *KafkaConf `yaml:"kafka"`
 	RabbitMq        *RabbitMq  `yaml:"rabbitmq"`
 	Http            *HttpConf  `yaml:"http"`
@@ -51,9 +51,9 @@ type TelegramConf struct {
 
 type EmailConf struct {
 	ServiceUri string   `yaml:"uri" validate:"required"`
-	Sender     string   `yaml:"token" validate:"required"`
+	Sender     string   `yaml:"sender" validate:"required"`
 	Receivers  []string `yaml:"receivers" validate:"required"`
-	Host       string   `yaml:"receiver" validate:"required"`
+	Host       string   `yaml:"host" validate:"required"`
 
 	UserName     string `yaml:"user_name" validate:"required_without=UserNameFile"`
 	UserNameFile string `yaml:"user_name_file" validate:"required_without=UserName,omitempty,file"`
@@ -102,15 +102,21 @@ type HttpConf struct {
 	TlsClientCa string `yaml:"tls_client_ca_file" validate:"omitempty,filepath"`
 }
 
+// SmtpConf configures the smtp event source. Clients authenticate using x509 client
+// certificates, therefore TLS is mandatory.
 type SmtpConf struct {
-	// Mandatory options
-	Enabled bool   `yaml:"enabled"`
-	Address string `yaml:"address" validate:"required_if=EventSourceImpl smtp"`
-	Domain  string `yaml:"domain" validate:"required_with=Address"`
+	Address string `yaml:"address" validate:"required,hostname_port"`
+	Domain  string `yaml:"domain" validate:"required"`
 
-	// Advanced options
-	TlsCertFile string `yaml:"tls_cert_file" validate:"required_unless=TlsKeyFile '',omitempty,filepath"`
-	TlsKeyFile  string `yaml:"tls_key_file" validate:"required_unless=TlsCertFile '',omitempty,filepath"`
+	TlsCertFile string `yaml:"tls_cert_file" validate:"required,file"`
+	TlsKeyFile  string `yaml:"tls_key_file" validate:"required,file"`
+	TlsClientCa string `yaml:"tls_client_ca_file" validate:"required,file"`
+
+	// ImplicitTls expects TLS right away (usually port 465) instead of offering STARTTLS.
+	ImplicitTls bool `yaml:"implicit_tls"`
+	// AllowedClients are patterns (path.Match syntax, e.g. "*.prod.lan") matched against the
+	// client certificate's common name and DNS SANs. Empty allows every verified certificate.
+	AllowedClients []string `yaml:"allowed_clients"`
 }
 
 func getDefaultConfig() *Config {

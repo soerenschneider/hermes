@@ -3,11 +3,9 @@ package http
 import (
 	"context"
 	"crypto/tls"
-	"crypto/x509"
 	"errors"
 	"fmt"
 	"net/http"
-	"os"
 	"sync"
 	"time"
 
@@ -16,6 +14,7 @@ import (
 	"github.com/soerenschneider/hermes/internal/domain"
 	"github.com/soerenschneider/hermes/internal/events"
 	"github.com/soerenschneider/hermes/internal/notification"
+	"github.com/soerenschneider/hermes/internal/tlsutil"
 	"gitlab.com/tanna.dev/openapi-doc-http-handler/elements"
 	"go.uber.org/multierr"
 )
@@ -107,7 +106,14 @@ func (s *HttpServer) Listen(ctx context.Context, dispatcher events.Dispatcher, w
 
 	errChan := make(chan error)
 	go func() {
-		if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		var err error
+		if tlsConfig != nil {
+			// certificates are supplied via tlsConfig.GetCertificate
+			err = server.ListenAndServeTLS("", "")
+		} else {
+			err = server.ListenAndServe()
+		}
+		if err != nil && !errors.Is(err, http.ErrServerClosed) {
 			errChan <- fmt.Errorf("can not start webhook server: %w", err)
 		}
 	}()
@@ -134,7 +140,7 @@ func (s *HttpServer) getTlsConf() (*tls.Config, error) {
 	}
 
 	if len(s.clientCaCertFile) > 0 {
-		caPool, err := generateClientCaCertPool(s.clientCaCertFile)
+		caPool, err := tlsutil.CertPoolFromFile(s.clientCaCertFile)
 		if err != nil {
 			return nil, err
 		}
@@ -143,20 +149,6 @@ func (s *HttpServer) getTlsConf() (*tls.Config, error) {
 	}
 
 	return tlsConfig, nil
-}
-
-func generateClientCaCertPool(caFile string) (*x509.CertPool, error) {
-	data, err := os.ReadFile(caFile)
-	if err != nil {
-		return nil, err
-	}
-
-	certPool := x509.NewCertPool()
-	if !certPool.AppendCertsFromPEM(data) {
-		return nil, fmt.Errorf("could not read valid cert data from %q", caFile)
-	}
-
-	return certPool, nil
 }
 
 func (s *HttpServer) getCertificate(info *tls.ClientHelloInfo) (*tls.Certificate, error) {
