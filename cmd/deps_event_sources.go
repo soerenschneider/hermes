@@ -3,14 +3,13 @@ package main
 import (
 	"errors"
 
+	"github.com/rs/zerolog/log"
 	"github.com/soerenschneider/hermes/internal/config"
 	"github.com/soerenschneider/hermes/internal/events"
 	"github.com/soerenschneider/hermes/internal/events/http"
 	"github.com/soerenschneider/hermes/internal/events/kafka"
 	"github.com/soerenschneider/hermes/internal/events/rabbitmq"
 	"github.com/soerenschneider/hermes/internal/events/smtp"
-
-	"github.com/rs/zerolog/log"
 	"go.uber.org/multierr"
 )
 
