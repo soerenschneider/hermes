@@ -19,17 +19,43 @@ Accepts notifications via multiple adapters and routes notifications to upstream
 ## Installation
 
 ### Docker / Podman
-````shell
-$ docker pull ghcr.io/soerenschneider/hermes:main
-````
+```shell
+$ docker pull ghcr.io/soerenschneider/hermes:latest
+```
+Images are built for `linux/amd64` and `linux/arm64`. `latest` follows `main`, releases are tagged with their version.
 
 ### Binaries
-Head over to the [prebuilt binaries](https://github.com/soerenschneider/hermes/releases) and download the correct binary for your system.
+Head over to the [prebuilt binaries](https://github.com/soerenschneider/hermes/releases) and download the correct binary
+for your system. The binaries are statically linked and run on any Linux distribution (`amd64` and `aarch64`).
+
+#### Verifying a release
+Every release ships `checksum.sha256`, signed keyless with [cosign](https://github.com/sigstore/cosign) by the
+release workflow:
+
+```shell
+cosign verify-blob checksum.sha256 \
+  --bundle checksum.sha256.sigstore.json \
+  --certificate-identity "https://github.com/soerenschneider/hermes/.github/workflows/release-please.yml@refs/heads/main" \
+  --certificate-oidc-issuer "https://token.actions.githubusercontent.com"
+sha256sum -c checksum.sha256 --ignore-missing
+```
+
+Releases may additionally carry `checksum.sha256.sig`, a [signify](https://man.openbsd.org/signify) signature of the
+checksums, added after verifying the cosign signature.
+
+Release container images are signed the same way and have an SBOM and build provenance attached:
+
+```shell
+cosign verify ghcr.io/soerenschneider/hermes:<version> \
+  --certificate-identity "https://github.com/soerenschneider/hermes/.github/workflows/release-please.yml@refs/heads/main" \
+  --certificate-oidc-issuer "https://token.actions.githubusercontent.com"
+```
 
 ### From Source
-As a prerequisite, you need to have [Golang SDK](https://go.dev/dl/) installed. After that, you can install hermes from source by invoking:
-```text
-$ go install github.com/soerenschneider/hermes@latest
+hermes uses SQLite via cgo, so a C compiler is required. Build a binary for your system with:
+```shell
+$ git clone https://github.com/soerenschneider/hermes && cd hermes
+$ make build
 ```
 
 ## Configuration

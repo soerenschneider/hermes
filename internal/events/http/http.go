@@ -10,13 +10,12 @@ import (
 	"time"
 
 	"github.com/go-playground/validator/v10"
+	"github.com/rs/zerolog/log"
 	"github.com/soerenschneider/hermes/internal/domain"
 	"github.com/soerenschneider/hermes/internal/events"
 	"github.com/soerenschneider/hermes/internal/notification"
 	"github.com/soerenschneider/hermes/internal/tlsutil"
 	"gitlab.com/tanna.dev/openapi-doc-http-handler/elements"
-
-	"github.com/rs/zerolog/log"
 	"go.uber.org/multierr"
 )
 

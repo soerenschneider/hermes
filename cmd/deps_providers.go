@@ -7,11 +7,10 @@ import (
 	"strings"
 
 	"github.com/hashicorp/go-retryablehttp"
-	"github.com/soerenschneider/hermes/internal/config"
-	"github.com/soerenschneider/hermes/internal/notification"
-
 	"github.com/nikoksr/notify/service/mail"
 	"github.com/nikoksr/notify/service/telegram"
+	"github.com/soerenschneider/hermes/internal/config"
+	"github.com/soerenschneider/hermes/internal/notification"
 	"go.uber.org/multierr"
 )
 

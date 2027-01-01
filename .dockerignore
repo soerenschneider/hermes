@@ -1,5 +1,9 @@
-/.idea
-/hermes.iml
-/hermes
-/coverage.*
-/builds
+# Only what the build needs. Configs may hold secrets and must never end up in the build context.
+*
+!go.mod
+!go.sum
+!Makefile
+!cmd
+!internal
+!pkg
+**/*_test.go

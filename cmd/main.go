@@ -9,6 +9,8 @@ import (
 	"sync"
 	"syscall"
 
+	"github.com/rs/zerolog"
+	"github.com/rs/zerolog/log"
 	"github.com/soerenschneider/hermes/internal"
 	"github.com/soerenschneider/hermes/internal/config"
 	"github.com/soerenschneider/hermes/internal/events"
@@ -16,9 +18,6 @@ import (
 	"github.com/soerenschneider/hermes/internal/notification"
 	"github.com/soerenschneider/hermes/internal/queue"
 	"github.com/soerenschneider/hermes/internal/validation"
-
-	"github.com/rs/zerolog"
-	"github.com/rs/zerolog/log"
 )
 
 const (
@@ -48,7 +47,7 @@ func main() {
 	// parse flags
 	parseFlags()
 	if printVersion { // abusing bool as subcmd
-		fmt.Println(internal.BuildVersion)
+		_, _ = fmt.Fprintln(os.Stdout, internal.BuildVersion)
 		os.Exit(0)
 	}
 
