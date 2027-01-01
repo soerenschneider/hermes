@@ -72,7 +72,10 @@ func (e *RabbitMqEventListener) Listen(ctx context.Context, dispatcher events.Di
 	wg.Add(1)
 	defer wg.Done()
 
-	impl := backoff.NewExponentialBackOff()
+	// never stop retrying transient errors: the default MaxElapsedTime (15m) is measured
+	// from the start of RetryNotify, so a connection that drops after more than 15 minutes
+	// would otherwise make the listener give up immediately.
+	impl := backoff.NewExponentialBackOff(backoff.WithMaxElapsedTime(0))
 	operation := func() error {
 		err := e.listen(ctx, dispatcher)
 		if err != nil {
