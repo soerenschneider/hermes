@@ -23,6 +23,10 @@ func New(dbPath string) (*SQLiteQueue, error) {
 		return nil, err
 	}
 
+	// SQLite does not handle concurrent writers well, and every new connection to
+	// ":memory:" opens a separate, empty database. Use a single connection.
+	db.SetMaxOpenConns(1)
+
 	gen := generated.New(db)
 	ret := &SQLiteQueue{
 		db:        db,
