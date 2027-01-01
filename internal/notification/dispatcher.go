@@ -127,6 +127,12 @@ func (d *NotificationDispatcher) getNotificationService(serviceId string) Notifi
 	return d.deadLetterQueue
 }
 
+// HasService reports whether notifications for serviceId can be delivered, either by a
+// configured provider or by the dead letter queue.
+func (d *NotificationDispatcher) HasService(serviceId string) bool {
+	return d.hasServiceDefined(serviceId)
+}
+
 func (d *NotificationDispatcher) hasServiceDefined(serviceId string) bool {
 	_, ok := d.providers[serviceId]
 	if ok {

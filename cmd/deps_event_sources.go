@@ -1,13 +1,14 @@
 package main
 
 import (
+	"errors"
+
 	"github.com/soerenschneider/hermes/internal/config"
 	"github.com/soerenschneider/hermes/internal/events"
 	"github.com/soerenschneider/hermes/internal/events/http"
 	"github.com/soerenschneider/hermes/internal/events/kafka"
 	"github.com/soerenschneider/hermes/internal/events/rabbitmq"
 	"github.com/soerenschneider/hermes/internal/events/smtp"
-	"github.com/soerenschneider/hermes/internal/events/smtp/auth"
 
 	"github.com/rs/zerolog/log"
 	"go.uber.org/multierr"
@@ -96,12 +97,17 @@ func buildHttpServer(conf *config.Config) (*http.HttpServer, error) {
 }
 
 func buildSmtp(conf *config.Config) (*smtp.SmtpServer, error) {
-	var opts []smtp.SmtpOpts
-
-	// add tls keys
-	if len(conf.Smtp.TlsCertFile) > 0 && len(conf.Smtp.TlsKeyFile) > 0 {
-		opts = append(opts, smtp.WithTLS(conf.Smtp.TlsCertFile, conf.Smtp.TlsKeyFile))
+	if conf.Smtp == nil {
+		return nil, errors.New("smtp event source enabled but no smtp configuration given")
 	}
 
-	return smtp.NewSmtp("localhost:1025", "example.net", &auth.NoAuth{}, opts...)
+	var opts []smtp.SmtpOpts
+	if conf.Smtp.ImplicitTls {
+		opts = append(opts, smtp.WithImplicitTls())
+	}
+	if len(conf.Smtp.AllowedClients) > 0 {
+		opts = append(opts, smtp.WithAllowedClients(conf.Smtp.AllowedClients))
+	}
+
+	return smtp.NewSmtp(conf.Smtp.Address, conf.Smtp.Domain, conf.Smtp.TlsCertFile, conf.Smtp.TlsKeyFile, conf.Smtp.TlsClientCa, opts...)
 }
