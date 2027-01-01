@@ -315,19 +315,19 @@ func ParseSendNotificationResponse(rsp *http.Response) (*SendNotificationRespons
 // Base64 encoded, gzipped, json marshaled Swagger object
 var swaggerSpec = []string{
 
-	"H4sIAAAAAAAC/6xVwY4bNwz9FYHtoQXGYydpL3PbtAXqS7FoewsWgSrRNrMzkkJy3HUX/vdCGtmx40ET",
-	"oHuTOSL1Hvn4/AwuDikGDCrQPYO4HQ62HH+LShtyVimG3/HjiKI5bL2nHLL9PceErIQC3cb2gg2ki9Az",
-	"DChit5iPHsUxpZwIHfy5Q1M/GheDYlATN0Z3aMLFqy00gE92SD1CB3fGMSk52xtkjmx2Vkx0bmRGbyiU",
-	"dEHek8OcqYeU00SZwhYaeFpEm2jhoscthgU+KduF2m2Burc9eas5gfHjSIwejscGOI5KYfv+EQ/zNOoF",
-	"84gHMwp6o9E4q7iNTP+giVxu4Be4FUKt7ZH1BvmxgcrqPfl5EOufT+2rNw1PA8vI/vvlmvDq9ZuXapmM",
-	"f31Ap/NI68cvT/un06x/ya15GWx5nqdf3bvLrn5C3ZxV+3B+M06fSgEKm3hL7e5+bTaRjWDwueeXvMTs",
-	"yRa2yxI+GAw+RQpaVEpa+P6KPKCYu/s1NLBHlqnwq3bVrrIEYsJgE0EHb9pVm4eVrO4K2Vo2H1OUmcb/",
-	"gcGLsVeozN+ku4IqcdyTR288qqVesoKLlBI62hD6y6XK613y174WvrQJmBqMom+jL4DqdhfjSKmv95Yf",
-	"JAM72U0+fcu4gQ6+WX7yo2U1o+WcE5Vh3OrriqK3ajObPJUWyvQlxSCTO71erW5bdflUzlMjo3Moshn7",
-	"/pBr/DClfTWxa0usPc7Hs9YvlWhIzFmjZy1eRR8aIMWh1LhxihqwzLagLcZy9RqsQ9kOQyGN2piBRLJk",
-	"T/XNhrD3Mu+g27jIwYU8UlrENP0PLIqYkaFTHvF4nN2b6za/tf5kUea7uqy54wWufJ+R//i/+jzLW5GD",
-	"7Yuckae3bml+Ff7ZWtX9hsHyoS7HZ0s3lZpyBLp3n6vvnqMfXdVevgQNjNxDBzvVJN1yaRO1u2IVbWXW",
-	"ujjA8eH4bwAAAP//ZpYjv8oHAAA=",
+	"H4sIAAAAAAAC/6xVwY4bNwz9FYHtoQXGYydpL3PbtAW6l2LR9hYsAlXi2MzOSArJcddd+N8LabReOx40",
+	"LZqbzBGp98jH5ydwcUwxYFCB7gnE7XC05fhLVOrJWaUYfsWPE4rmsPWecsgOdxwTshIKdL0dBBtIZ6En",
+	"GFHEbjEfPYpjSjkROvh9h6Z+NC4GxaAm9kZ3aMLZqy00gI92TANCBzfGMSk5Oxhkjmx2Vkx0bmJGbyiU",
+	"dEHek8OcqYeU00SZwhYaeFxFm2jloscthhU+KtuV2m2BurcDeas5gfHjRIwejscGOE5KYfv+AQ/LNOoF",
+	"84AHMwl6o9E4q7iNTH+hiVxu4Ge4FUKtHZD1CvmxgcrqPfllELc/Prev3jQ8Dywj++eXa8Kr12++VMtk",
+	"+uMDOl1GWj9+fto/PM/6p9yaL4Pt2Lz86t6dd/UFdXNS7f3pzTh/KgUo9PGa2s3drekjG8Hgc8/PeYnZ",
+	"ky1s1yV8MBh8ihS0qJS08P0ZeUQxN3e30MAeWebCr9pNu8kSiAmDTQQdvGk3bR5WsrorZGvZfExRFhr/",
+	"GwYvxl6gMn+S7gqqxHFPHr3xqJYGyQrOcUnoqCf050uV17vk3/pa+NwmYG4wir6NvgCq252PNqWh3lt/",
+	"kBhe7CafvmbsoYOv1i9+tJ6/ynrJicowrvV1QdFbtZlNnkoLZfqSYpDZnV5vNtetOn8q56mRyTkU6adh",
+	"OOQa3202/4nYpSXWHufjSevnSjQk5qTRkxYvovcNkOJYalw5RQ1YZlvQFmO5eA1uQ9kOQyFN2piRRLJk",
+	"n+ubnnDwsuyg27jKwZU8UFrFNP8PrIqYkaFTnvB4XNybyza/tf7Zosw3dVlzxwtc+TYj//5/9XmRtyIH",
+	"OxQ5I89vXdP8V/gXa1X3G0fLh7ocnyzdXGrOEejefaq+O45+clV7+RI0MPEAHexUk3TrtU3U7opVtJVZ",
+	"6+IIx/vj3wMAZpYjv8oHAAA=",
 }
 
 // GetSwagger returns the content of the embedded swagger specification file

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/rs/zerolog/log"
 	"github.com/soerenschneider/hermes/internal/config"
 	"github.com/soerenschneider/hermes/internal/events"
 	"github.com/soerenschneider/hermes/internal/events/http"
@@ -8,8 +9,6 @@ import (
 	"github.com/soerenschneider/hermes/internal/events/rabbitmq"
 	"github.com/soerenschneider/hermes/internal/events/smtp"
 	"github.com/soerenschneider/hermes/internal/events/smtp/auth"
-
-	"github.com/rs/zerolog/log"
 	"go.uber.org/multierr"
 )
 
