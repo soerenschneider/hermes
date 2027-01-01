@@ -1,16 +1,110 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended",
+    ":semanticCommits",
+    "customManagers:githubActionsVersions"
+  ],
+  "timezone": "Europe/Berlin",
+  "schedule": ["before 6am on monday"],
+  "minimumReleaseAge": "7 days",
+  "internalChecksFilter": "strict",
+  "prConcurrentLimit": 5,
+  "labels": ["dependencies"],
+  "platformAutomerge": true,
+  "osvVulnerabilityAlerts": true,
+  "vulnerabilityAlerts": {
+    "enabled": true,
+    "minimumReleaseAge": null,
+    "schedule": ["at any time"],
+    "automerge": true,
+    "labels": ["dependencies", "security"]
+  },
   "packageRules": [
     {
+      "description": "GitHub Actions: keep actions.lock in sync",
       "matchManagers": ["github-actions"],
-      "matchUpdateTypes": ["patch", "minor"],
-      "groupName": "GitHub Actions Updates",
+      "semanticCommitType": "ci",
+      "postUpgradeTasks": {
+        "commands": ["gh actions-lock"],
+        "fileFilters": [".github/workflows/actions.lock"],
+        "executionMode": "branch"
+      }
+    },
+    {
+      "description": "GitHub Actions: patches automerge after the 7d cooldown",
+      "matchManagers": ["github-actions"],
+      "matchUpdateTypes": ["patch"],
+      "groupName": "github actions (patch)",
       "automerge": true
     },
     {
-      "managers": ["gomod"],
-      "commitMessagePrefix": "fix(deps): ",
-      "postUpdateOptions": ["gomodTidy"]
+      "description": "Go modules ship in the binary: fix(deps) triggers a release",
+      "matchManagers": ["gomod"],
+      "semanticCommitType": "fix",
+      "semanticCommitScope": "deps",
+      "postUpdateOptions": ["gomodTidy", "gomodUpdateImportPaths"]
+    },
+    {
+      "description": "Stable non-major updates: one weekly PR, automerge when CI is green",
+      "matchManagers": ["gomod"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "go modules (non-major)",
+      "automerge": true
+    },
+    {
+      "description": "0.x minors are breaking by semver (go-smtp, kafka-go, kin-openapi): own PR, review",
+      "matchManagers": ["gomod"],
+      "matchUpdateTypes": ["minor"],
+      "matchCurrentVersion": "/^v?0\\./",
+      "groupName": null,
+      "automerge": false
+    },
+    {
+      "description": "Majors change import paths and APIs: only on request via the dashboard",
+      "matchManagers": ["gomod"],
+      "matchUpdateTypes": ["major"],
+      "dependencyDashboardApproval": true
+    },
+    {
+      "description": "Code generators: regenerate, review the diff",
+      "matchManagers": ["gomod"],
+      "matchPackageNames": ["github.com/sqlc-dev/sqlc", "github.com/oapi-codegen/oapi-codegen/v2"],
+      "groupName": "code generators",
+      "automerge": false,
+      "postUpgradeTasks": {
+        "commands": ["make generate"],
+        "fileFilters": ["internal/**", "pkg/**"],
+        "executionMode": "branch"
+      }
+    },
+    {
+      "description": "Go toolchain: go.mod toolchain and the golang builder image move together",
+      "matchPackageNames": ["go", "golang"],
+      "matchManagers": ["gomod", "dockerfile"],
+      "groupName": "go toolchain",
+      "semanticCommitType": "fix",
+      "minimumReleaseAge": "3 days",
+      "automerge": true
+    },
+    {
+      "description": "The go directive is the minimum supported Go version; only dependencies raise it (go mod tidy)",
+      "matchManagers": ["gomod"],
+      "matchDepTypes": ["golang"],
+      "enabled": false
+    },
+    {
+      "description": "Base images ship in the container image: pin digests, automerge digest/patch",
+      "matchManagers": ["dockerfile"],
+      "pinDigests": true,
+      "semanticCommitType": "fix"
+    },
+    {
+      "matchManagers": ["dockerfile"],
+      "matchUpdateTypes": ["digest", "pin", "patch"],
+      "matchPackageNames": ["!golang"],
+      "groupName": "container base images",
+      "automerge": true
     }
   ]
 }
