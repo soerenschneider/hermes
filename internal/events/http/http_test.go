@@ -62,8 +62,9 @@ func freeAddr(t *testing.T) string {
 	t.Helper()
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
-	defer l.Close()
-	return l.Addr().String()
+	addr := l.Addr().String()
+	require.NoError(t, l.Close())
+	return addr
 }
 
 func TestHttpServer_ServesTLS(t *testing.T) {
@@ -79,7 +80,7 @@ func TestHttpServer_ServesTLS(t *testing.T) {
 	go func() { done <- server.Listen(ctx, &nopDispatcher{}, wg) }()
 	defer func() {
 		cancel()
-		<-done
+		require.NoError(t, <-done)
 	}()
 
 	client := &http.Client{
