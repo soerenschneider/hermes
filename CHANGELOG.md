@@ -1,5 +1,32 @@
 # Changelog
 
+## [1.5.0](https://github.com/soerenschneider/hermes/compare/v1.4.0...v1.5.0) (2027-01-01)
+
+
+### Features
+
+* **smtp:** client certificate auth ([abf6efc](https://github.com/soerenschneider/hermes/commit/abf6efc837191d3beddf2560e4d073af1a98b9e0))
+* **smtp:** client certificate auth ([f9b2091](https://github.com/soerenschneider/hermes/commit/f9b209139e99db82862b02f13e3a01cb523cf41c))
+
+
+### Bug Fixes
+
+* **deps:** bump debian from 12.7-slim to 12.9-slim ([7cd3a6e](https://github.com/soerenschneider/hermes/commit/7cd3a6e8ba8ffd2bcbead7a4c92c264c86c65155))
+* **deps:** bump debian from 12.7-slim to 12.9-slim ([fa7f19a](https://github.com/soerenschneider/hermes/commit/fa7f19ac075ceadfe0cc66985b8f07febcef7e44))
+* **deps:** bump github.com/go-playground/validator/v10 ([91c1669](https://github.com/soerenschneider/hermes/commit/91c1669c9c46cf0acb85d089ed1135c47f96f7ef))
+* **deps:** bump github.com/go-playground/validator/v10 from 10.22.1 to 10.24.0 ([707223f](https://github.com/soerenschneider/hermes/commit/707223fa7b72e2d93431762bcda2c34713d56cd7))
+* **deps:** bump github.com/nikoksr/notify from 1.1.0 to 1.3.0 ([16b2062](https://github.com/soerenschneider/hermes/commit/16b20624bd6d7471c99188b7b21445ebc037ecff))
+* **deps:** bump github.com/nikoksr/notify from 1.1.0 to 1.3.0 ([557d7bd](https://github.com/soerenschneider/hermes/commit/557d7bd7d27671c7cd14b37bd0eb15582c7150b2))
+* **deps:** bump github.com/stretchr/testify from 1.9.0 to 1.10.0 ([6148ebd](https://github.com/soerenschneider/hermes/commit/6148ebde2678305cbca5dee7db57a14ff5fa4b25))
+* **deps:** bump github.com/stretchr/testify from 1.9.0 to 1.10.0 ([5867a1c](https://github.com/soerenschneider/hermes/commit/5867a1c3ef2bf7fa86ac32181c9f854bbffe9050))
+* **deps:** update dependencies, regenerate code ([4706445](https://github.com/soerenschneider/hermes/commit/4706445be502268ae6265b1219f37a24aa8d21d4))
+* **email:** fix config keys, read user_name_file, trim secret files ([a4a39e7](https://github.com/soerenschneider/hermes/commit/a4a39e703ae6970ef50fb488f48ac2229a6c4ee5))
+* **gotify:** swap subject and message ([dead229](https://github.com/soerenschneider/hermes/commit/dead2290009dc4f94fb9ce0e861adaab38b2d2a2))
+* **http:** serve tls when certificates are configured ([4f836d3](https://github.com/soerenschneider/hermes/commit/4f836d3b5f357f0b13a4b78228b1c39f101435ba))
+* **queue:** use a single sqlite connection ([b0a5047](https://github.com/soerenschneider/hermes/commit/b0a5047c477afffd414c8bbda3fe4842687652e1))
+* quick correctness fixes ([260724a](https://github.com/soerenschneider/hermes/commit/260724ae207ec6da451c3ef7e680e6df56c6eef6))
+* **rabbitmq:** keep reconnecting after long-lived connections drop ([b538b65](https://github.com/soerenschneider/hermes/commit/b538b6547fe681c1a63869f4d00b3c271d9cffba))
+
 ## [1.4.0](https://github.com/soerenschneider/hermes/compare/v1.3.0...v1.4.0) (2024-11-12)
 
 
