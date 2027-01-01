@@ -108,7 +108,14 @@ func (s *HttpServer) Listen(ctx context.Context, dispatcher events.Dispatcher, w
 
 	errChan := make(chan error)
 	go func() {
-		if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		var err error
+		if tlsConfig != nil {
+			// certificates are supplied via tlsConfig.GetCertificate
+			err = server.ListenAndServeTLS("", "")
+		} else {
+			err = server.ListenAndServe()
+		}
+		if err != nil && !errors.Is(err, http.ErrServerClosed) {
 			errChan <- fmt.Errorf("can not start webhook server: %w", err)
 		}
 	}()
