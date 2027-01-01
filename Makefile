@@ -112,11 +112,12 @@ version-info:
 	$(eval VERSION ?= $(shell git describe --tags --abbrev=0 2>/dev/null || echo "dev"))
 	$(eval COMMIT_HASH ?= $(shell git rev-parse HEAD 2>/dev/null || echo "unknown"))
 
+# installs all hook types listed in default_install_hook_types
 pre-commit-init:
 	pre-commit install
-	pre-commit install --hook-type commit-msg
 
+# --freeze pins the hook repositories to commit hashes, which zizmor requires
 pre-commit-update:
-	pre-commit autoupdate
+	pre-commit autoupdate --freeze
 
 .PHONY: build compile release-binary docker-build tests check vet fmt fmt-check lint generate generate-check tidy clean checksums smoke-test sign signed-release check-tree version-info pre-commit-init pre-commit-update

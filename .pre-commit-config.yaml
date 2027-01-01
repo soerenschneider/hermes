@@ -1,26 +1,76 @@
 ---
-repos:
-  - repo: https://github.com/soerenschneider/pre-commit-hooks
-    rev: v1.3.0
-    hooks:
-      - id: go-fmt
-      - id: conventional-commit
+# Install with: make pre-commit-init
+# Installs the commit-msg and pre-push hook types too, see default_install_hook_types.
+# Slow checks (tests, trivy) run on push, everything else on commit.
+default_install_hook_types:
+  - pre-commit
+  - commit-msg
+  - pre-push
+default_stages:
+  - pre-commit
 
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c  # frozen: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: mixed-line-ending
+        args: [--fix=lf]
+      - id: check-merge-conflict
+      - id: check-case-conflict
+      - id: check-added-large-files
+      - id: check-json
+      - id: check-yaml
+      - id: detect-private-key
+
+  - repo: https://github.com/soerenschneider/pre-commit-hooks
+    rev: 2d1f56814016137bb734e88cbb12623cd31b2199  # frozen: v2.1.0
+    hooks:
+      - id: conventional-commit  # release-please derives versions from commit messages
+      - id: gitleaks
       - id: yamllint
+      - id: go-fmt
+      - id: golangci-lint  # same linters as CI
+      - id: go-unit-tests
+        stages: [pre-push]
+      - id: trivy  # vulns in go.mod, Dockerfile misconfig, secrets
+        args: [--skip-dirs, builds]
+        stages: [pre-push]
+
   - repo: local
     hooks:
-      - id: go-unit-tests
-        name: go unit tests
-        entry: make tests
-        types: [go]
-        language: golang
-        require_serial: true
+      - id: go-mod-tidy
+        name: go mod tidy
+        entry: go mod tidy -diff
+        language: system
+        files: (\.go|go\.mod|go\.sum)$
         pass_filenames: false
 
-      - id: golangci-lint
-        name: golangci-lint
-        entry: golangci-lint run --build-tags "server,client"
-        types: [go]
-        language: golang
-        require_serial: true
+      # Reruns oapi-codegen and sqlc and fails if the generated code changes, i.e. when
+      # the spec, queries or generator versions changed without regenerating, or when
+      # generated code was edited by hand. Same check as in CI.
+      - id: go-generate
+        name: generated code is up to date
+        entry: make generate-check
+        language: system
+        files: >-
+          (?x)^(
+            openapi\.yaml|
+            go\.mod|
+            .*/generate\.go|
+            .*/config\.yaml|
+            .*\.gen\.go|
+            internal/queue/sqlite/(sqlc\.yaml|queries/.*|migrations/.*|generated/.*)
+          )$
         pass_filenames: false
+
+  - repo: https://github.com/rhysd/actionlint
+    rev: 914e7df21a07ef503a81201c76d2b11c789d3fca  # frozen: v1.7.12
+    hooks:
+      - id: actionlint
+
+  - repo: https://github.com/zizmorcore/zizmor-pre-commit
+    rev: a8821fe59d8acea05adef9c37bbe982230518200  # frozen: v1.34.0
+    hooks:
+      - id: zizmor
