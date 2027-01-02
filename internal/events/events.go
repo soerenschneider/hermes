@@ -2,7 +2,6 @@ package events
 
 import (
 	"context"
-	"sync"
 
 	"github.com/soerenschneider/hermes/internal/domain"
 )
@@ -12,5 +11,7 @@ type Dispatcher interface {
 }
 
 type EventSource interface {
-	Listen(ctx context.Context, dispatcher Dispatcher, wg *sync.WaitGroup) error
+	// Listen consumes events until ctx is cancelled. It returns once the source has stopped
+	// calling the dispatcher.
+	Listen(ctx context.Context, dispatcher Dispatcher) error
 }

@@ -6,15 +6,16 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
-	"sync"
 	"time"
 
 	"github.com/cenkalti/backoff/v4"
+	"github.com/go-playground/validator/v10"
 	amqp "github.com/rabbitmq/amqp091-go"
 	"github.com/rs/zerolog/log"
 	"github.com/soerenschneider/hermes/internal/domain"
 	"github.com/soerenschneider/hermes/internal/events"
 	"github.com/soerenschneider/hermes/internal/metrics"
+	"github.com/soerenschneider/hermes/internal/notification"
 	"go.uber.org/multierr"
 )
 
@@ -68,14 +69,12 @@ func (e *RabbitMqEventListener) buildConnectionString() string {
 	return fmt.Sprintf("%s://%s:%s@%s:%d%s", protocol, e.connection.Username, e.connection.Password, e.connection.BrokerHost, e.connection.Port, e.connection.Vhost)
 }
 
-func (e *RabbitMqEventListener) Listen(ctx context.Context, dispatcher events.Dispatcher, wg *sync.WaitGroup) error {
-	wg.Add(1)
-	defer wg.Done()
-
+func (e *RabbitMqEventListener) Listen(ctx context.Context, dispatcher events.Dispatcher) error {
 	// never stop retrying transient errors: the default MaxElapsedTime (15m) is measured
 	// from the start of RetryNotify, so a connection that drops after more than 15 minutes
-	// would otherwise make the listener give up immediately.
-	impl := backoff.NewExponentialBackOff(backoff.WithMaxElapsedTime(0))
+	// would otherwise make the listener give up immediately. The context ends the wait for
+	// the next reconnect attempt on shutdown.
+	impl := backoff.WithContext(backoff.NewExponentialBackOff(backoff.WithMaxElapsedTime(0)), ctx)
 	operation := func() error {
 		err := e.listen(ctx, dispatcher)
 		if err != nil {
@@ -99,19 +98,12 @@ func (e *RabbitMqEventListener) Listen(ctx context.Context, dispatcher events.Di
 		log.Error().Err(err).Str("component", "rabbitmq").Msgf("Error after %v", d)
 	}
 
-	cont := true
-	for cont {
-		select {
-		case <-ctx.Done():
-			log.Debug().Str("component", "rabbitmq").Msg("Packing up")
-			cont = false
-		default:
-			if err := backoff.RetryNotify(operation, impl, notify); err != nil {
-				return fmt.Errorf("too many errors trying to listen on rabbitmq: %w", err)
-			}
-		}
+	// retries until the error is permanent or ctx is cancelled
+	if err := backoff.RetryNotify(operation, impl, notify); err != nil && ctx.Err() == nil {
+		return fmt.Errorf("giving up listening on rabbitmq: %w", err)
 	}
 
+	log.Debug().Str("component", "rabbitmq").Msg("Packing up")
 	return nil
 }
 
@@ -154,9 +146,14 @@ func (e *RabbitMqEventListener) listen(ctx context.Context, dispatcher events.Di
 			log.Warn().Err(err).Str("component", "rabbitmq").Msg("channel closed")
 			metrics.RabbitMqDisconnects.WithLabelValues("channel").Inc()
 			return err
-		case r := <-msgs:
+		case r, ok := <-msgs:
+			if !ok {
+				return errors.New("delivery channel closed")
+			}
 			log.Debug().Str("component", "rabbitmq").Msg("received message")
-			go e.handleMessage(r, dispatcher)
+			// handled inline, not in a goroutine: Listen must not return while messages
+			// are still being handed to the dispatcher. Accept only buffers, so it is fast.
+			e.handleMessage(r, dispatcher)
 		case <-ctx.Done():
 			log.Debug().Str("component", "rabbitmq").Msg("context done")
 			return nil
@@ -165,27 +162,32 @@ func (e *RabbitMqEventListener) listen(ctx context.Context, dispatcher events.Di
 }
 
 func (e *RabbitMqEventListener) handleMessage(msg amqp.Delivery, dispatcher events.Dispatcher) {
-	notification := domain.NotificationRequest{}
-	if err := json.Unmarshal(msg.Body, &notification); err != nil {
+	req := domain.NotificationRequest{}
+	if err := json.Unmarshal(msg.Body, &req); err != nil {
 		metrics.NotificationGarbageData.WithLabelValues("rabbitmq").Inc()
-		log.Error().Err(err).Str("component", "rabbitmq").Msg("could not decode message")
+		log.Error().Err(err).Str("component", "rabbitmq").Msg("could not decode message, rejecting it")
+		e.settle(msg.Reject(false))
+		return
 	}
 
-	if err := dispatcher.Accept(notification, "rabbitmq"); err != nil {
-		log.Error().Err(err).Msg("could not dispatch message")
+	if err := dispatcher.Accept(req, "rabbitmq"); err != nil {
+		log.Error().Err(err).Str("component", "rabbitmq").Msg("could not dispatch message")
+		// invalid or undeliverable messages will never succeed, everything else is retried
+		var validationErrs validator.ValidationErrors
+		requeue := !errors.As(err, &validationErrs) && !errors.Is(err, notification.ErrServiceNotFound)
+		e.settle(msg.Nack(false, requeue))
+		return
 	}
 
 	metrics.AcceptedNotifications.WithLabelValues("rabbitmq").Inc()
+	e.settle(msg.Ack(false))
+}
 
-	backoffImpl := backoff.NewExponentialBackOff()
-	op := func() error {
-		return msg.Ack(false)
-	}
-	notify := func(err error, duration time.Duration) {
+// settle records a failed ack, nack or reject. Retrying is pointless: the channel is
+// gone, and the broker redelivers unacknowledged messages on the next connection.
+func (e *RabbitMqEventListener) settle(err error) {
+	if err != nil {
 		metrics.RabbitMqErrors.WithLabelValues("ack").Inc()
-		log.Error().Err(err).Msgf("could not ack message after %v", duration)
-	}
-	if err := backoff.RetryNotify(op, backoffImpl, notify); err != nil {
-		log.Error().Err(err).Str("event", "rabbitmq").Uint64("tag", msg.DeliveryTag).Msg("giving up on acking")
+		log.Error().Err(err).Str("component", "rabbitmq").Msg("could not acknowledge message")
 	}
 }

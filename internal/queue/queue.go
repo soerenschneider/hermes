@@ -14,6 +14,7 @@ type Queue interface {
 	Get(ctx context.Context) (domain.Notification, error)
 	IsEmpty(ctx context.Context) (bool, error)
 	GetMessageCount(ctx context.Context) (int64, error)
+	Close() error
 }
 
 func ExponentialBackoff(n int, baseDelay time.Duration, maxDelay time.Duration) time.Duration {

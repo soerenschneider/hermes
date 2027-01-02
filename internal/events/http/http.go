@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"sync"
 	"time"
 
 	"github.com/go-playground/validator/v10"
@@ -18,6 +17,8 @@ import (
 	"gitlab.com/tanna.dev/openapi-doc-http-handler/elements"
 	"go.uber.org/multierr"
 )
+
+const shutdownTimeout = 10 * time.Second
 
 type HttpServer struct {
 	address    string
@@ -78,9 +79,8 @@ func (s *HttpServer) IsTLSConfigured() bool {
 	return len(s.certFile) > 0 && len(s.keyFile) > 0
 }
 
-func (s *HttpServer) Listen(ctx context.Context, dispatcher events.Dispatcher, wg *sync.WaitGroup) error {
+func (s *HttpServer) Listen(ctx context.Context, dispatcher events.Dispatcher) error {
 	log.Info().Msgf("Starting http server event source, listening on %q", s.address)
-	wg.Add(1)
 
 	s.dispatcher = dispatcher
 
@@ -104,7 +104,7 @@ func (s *HttpServer) Listen(ctx context.Context, dispatcher events.Dispatcher, w
 		TLSConfig:         tlsConfig,
 	}
 
-	errChan := make(chan error)
+	errChan := make(chan error, 1)
 	go func() {
 		var err error
 		if tlsConfig != nil {
@@ -120,10 +120,11 @@ func (s *HttpServer) Listen(ctx context.Context, dispatcher events.Dispatcher, w
 
 	select {
 	case <-ctx.Done():
-		log.Info().Msg("Stopping webhook server")
-		err := server.Shutdown(ctx)
-		wg.Done()
-		return err
+		log.Info().Msg("Stopping http server")
+		// ctx is already cancelled: give in-flight requests time to finish
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+		defer cancel()
+		return server.Shutdown(shutdownCtx)
 	case err := <-errChan:
 		return err
 	}

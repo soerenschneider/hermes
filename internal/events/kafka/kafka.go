@@ -86,7 +86,7 @@ func (k *KafkaReader) initReader() {
 	k.once.Do(initReader)
 }
 
-func (k *KafkaReader) Listen(ctx context.Context, dispatcher events.Dispatcher, wg *sync.WaitGroup) error {
+func (k *KafkaReader) Listen(ctx context.Context, dispatcher events.Dispatcher) error {
 	log.Info().Msgf("Starting kafka reader event source")
 	if ctx == nil {
 		return errors.New("empty context supplied")
@@ -95,13 +95,6 @@ func (k *KafkaReader) Listen(ctx context.Context, dispatcher events.Dispatcher, 
 	if dispatcher == nil {
 		return errors.New("closed channel supplied")
 	}
-
-	if wg == nil {
-		return errors.New("empty waitgroup supplied")
-	}
-
-	wg.Add(1)
-	defer wg.Done()
 
 	k.initReader()
 
@@ -121,8 +114,11 @@ func (k *KafkaReader) Listen(ctx context.Context, dispatcher events.Dispatcher, 
 
 func (k *KafkaReader) readMessage(ctx context.Context, dispatcher events.Dispatcher) {
 	msg, err := k.reader.FetchMessage(ctx)
-	if err != nil && !errors.Is(err, context.Canceled) {
-		log.Error().Err(err).Msg("Error while reading kafka message")
+	if err != nil {
+		// on shutdown, ctx is cancelled and there is no message to handle
+		if !errors.Is(err, context.Canceled) {
+			log.Error().Err(err).Msg("Error while reading kafka message")
+		}
 		return
 	}
 
@@ -131,7 +127,10 @@ func (k *KafkaReader) readMessage(ctx context.Context, dispatcher events.Dispatc
 		log.Error().Err(err).Msg("error handling message")
 	}
 
-	if err := k.reader.CommitMessages(ctx, msg); err != nil {
+	// not ctx: a message handed to the dispatcher during shutdown must still be committed
+	commitCtx, cancel := context.WithTimeout(context.Background(), defaultTimeout)
+	defer cancel()
+	if err := k.reader.CommitMessages(commitCtx, msg); err != nil {
 		log.Error().Err(err).Msg("could not commit message")
 	}
 }

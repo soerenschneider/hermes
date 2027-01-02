@@ -8,6 +8,7 @@ import (
 	"os/signal"
 	"sync"
 	"syscall"
+	"time"
 
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
@@ -22,6 +23,8 @@ import (
 
 const (
 	defaultConfigFile = "/etc/hermes.yaml"
+	dispatcherWorkers = 10
+	shutdownTimeout   = 30 * time.Second
 )
 
 var (
@@ -35,8 +38,6 @@ type Deps struct {
 
 	queue  queue.Queue
 	cortex *notification.NotificationDispatcher
-
-	wg *sync.WaitGroup
 
 	eventSources []events.EventSource
 }
@@ -72,7 +73,6 @@ func main() {
 	// build deps
 	deps := &Deps{}
 	deps.conf = *conf
-	deps.wg = &sync.WaitGroup{}
 
 	deps.queue, err = deps.buildQueue(conf)
 	if err != nil {
@@ -94,34 +94,43 @@ func main() {
 }
 
 func run(deps *Deps) {
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
 
-	for i := 0; i < 10; i++ {
-		go deps.cortex.Listen(ctx)
-	}
-	go deps.cortex.StartQueueReconciliation(ctx)
+	deps.cortex.Start(dispatcherWorkers)
 
+	var sources sync.WaitGroup
 	for _, eventSource := range deps.eventSources {
-		go func(source events.EventSource) {
-			err := source.Listen(ctx, deps.cortex, deps.wg)
-			if err != nil {
+		sources.Add(1)
+		go func() {
+			defer sources.Done()
+			if err := eventSource.Listen(ctx, deps.cortex); err != nil {
 				log.Error().Err(err).Msg("listening on event source failed")
 			}
-		}(eventSource)
+		}()
 	}
 
 	if len(deps.conf.MetricsAddr) > 0 {
 		go metrics.StartServer(deps.conf.MetricsAddr)
 	}
 
-	sig := make(chan os.Signal, 1)
-	signal.Notify(sig, syscall.SIGINT, syscall.SIGTERM)
-
-	<-sig
+	<-ctx.Done()
 	log.Info().Msg("Caught signal, shutting down gracefully")
-	cancel()
 
-	deps.wg.Wait()
+	// order matters: sources first, so nothing calls the dispatcher anymore, then the
+	// dispatcher, which writes undelivered notifications to the queue, then the queue
+	sources.Wait()
+	log.Info().Msg("Event sources stopped")
+
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+	defer cancel()
+	if err := deps.cortex.Shutdown(shutdownCtx); err != nil {
+		log.Error().Err(err).Msg("could not shut down dispatcher cleanly")
+	}
+
+	if err := deps.queue.Close(); err != nil {
+		log.Error().Err(err).Msg("could not close queue")
+	}
 	log.Info().Msg("All components shut down, bye!")
 }
 

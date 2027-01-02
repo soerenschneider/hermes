@@ -14,7 +14,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"sync"
 	"testing"
 	"time"
 
@@ -75,9 +74,8 @@ func TestHttpServer_ServesTLS(t *testing.T) {
 	require.NoError(t, err)
 
 	ctx, cancel := context.WithCancel(context.Background())
-	wg := &sync.WaitGroup{}
 	done := make(chan error, 1)
-	go func() { done <- server.Listen(ctx, &nopDispatcher{}, wg) }()
+	go func() { done <- server.Listen(ctx, &nopDispatcher{}) }()
 	defer func() {
 		cancel()
 		require.NoError(t, <-done)

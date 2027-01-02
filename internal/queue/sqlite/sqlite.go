@@ -71,6 +71,10 @@ func (q *SQLiteQueue) GetMessageCount(ctx context.Context) (int64, error) {
 	return cnt, err
 }
 
+func (q *SQLiteQueue) Close() error {
+	return q.db.Close()
+}
+
 func (q *SQLiteQueue) IsEmpty(ctx context.Context) (bool, error) {
 	cnt, err := q.generated.GetCount(ctx)
 	return cnt == 0, err

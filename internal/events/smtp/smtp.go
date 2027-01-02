@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"net"
 	"path"
-	"sync"
 	"time"
 
 	"github.com/emersion/go-smtp"
@@ -96,10 +95,7 @@ func NewSmtp(address, domain, certFile, keyFile, clientCaFile string, opts ...Sm
 	return s, nil
 }
 
-func (m *SmtpServer) Listen(ctx context.Context, dispatcher events.Dispatcher, wg *sync.WaitGroup) error {
-	wg.Add(1)
-	defer wg.Done()
-
+func (m *SmtpServer) Listen(ctx context.Context, dispatcher events.Dispatcher) error {
 	listener, err := m.listen()
 	if err != nil {
 		return err
