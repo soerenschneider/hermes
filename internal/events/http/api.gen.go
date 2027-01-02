@@ -17,10 +17,51 @@ import (
 	"net/url"
 	"path"
 	"strings"
+	"time"
 
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/oapi-codegen/runtime"
 )
+
+// Alert defines model for Alert.
+type Alert struct {
+	Annotations  KV        `json:"annotations,omitempty"`
+	EndsAt       time.Time `json:"endsAt,omitempty"`
+	Fingerprint  string    `json:"fingerprint,omitempty"`
+	GeneratorURL string    `json:"generatorURL,omitempty"`
+	Labels       KV        `json:"labels"`
+	StartsAt     time.Time `json:"startsAt,omitempty"`
+
+	// Status Example: firing
+	Status string `json:"status" validate:"required,oneof=firing resolved"`
+}
+
+// AlertmanagerWebhook Alertmanager webhook payload (version 4). Grafana sends a superset of it.
+type AlertmanagerWebhook struct {
+	Alerts            []Alert `json:"alerts" validate:"required,min=1,dive"`
+	CommonAnnotations KV      `json:"commonAnnotations,omitempty"`
+	CommonLabels      KV      `json:"commonLabels,omitempty"`
+	ExternalURL       string  `json:"externalURL,omitempty"`
+	GroupKey          string  `json:"groupKey,omitempty"`
+	GroupLabels       KV      `json:"groupLabels,omitempty"`
+	Receiver          string  `json:"receiver,omitempty"`
+
+	// Status Example: firing
+	Status string `json:"status" validate:"required,oneof=firing resolved"`
+
+	// TruncatedAlerts Number of alerts left out because of max_alerts.
+	TruncatedAlerts int    `json:"truncatedAlerts,omitempty"`
+	Version         string `json:"version,omitempty"`
+}
+
+// Error defines model for Error.
+type Error struct {
+	// Error Example: service_id not found
+	Error string `json:"error,omitempty"`
+}
+
+// KV defines model for KV.
+type KV map[string]string
 
 // NotificationRequest defines model for NotificationRequest.
 type NotificationRequest struct {
@@ -45,14 +86,29 @@ type NotificationRequest struct {
 	Subject string `json:"subject" validate:"required"`
 }
 
+// BadRequest defines model for BadRequest.
+type BadRequest = Error
+
+// InternalError defines model for InternalError.
+type InternalError = Error
+
+// Unavailable defines model for Unavailable.
+type Unavailable = Error
+
 // SendNotificationJSONRequestBody defines body for SendNotification for application/json ContentType.
 type SendNotificationJSONRequestBody = NotificationRequest
+
+// ReceiveAlertmanagerWebhookJSONRequestBody defines body for ReceiveAlertmanagerWebhook for application/json ContentType.
+type ReceiveAlertmanagerWebhookJSONRequestBody = AlertmanagerWebhook
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
 	// SendNotification Send a notification
 	// (POST /notify)
 	SendNotification(w http.ResponseWriter, r *http.Request)
+	// ReceiveAlertmanagerWebhook Receive alerts from Alertmanager or Grafana
+	// (POST /webhooks/alertmanager/{service_id})
+	ReceiveAlertmanagerWebhook(w http.ResponseWriter, r *http.Request, serviceId string)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -69,6 +125,32 @@ func (siw *ServerInterfaceWrapper) SendNotification(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.SendNotification(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReceiveAlertmanagerWebhook operation middleware
+func (siw *ServerInterfaceWrapper) ReceiveAlertmanagerWebhook(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "service_id" -------------
+	var serviceId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "service_id", r.PathValue("service_id"), &serviceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "service_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReceiveAlertmanagerWebhook(w, r, serviceId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -199,9 +281,16 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	}
 
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/notify", wrapper.SendNotification)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/webhooks/alertmanager/{service_id}", wrapper.ReceiveAlertmanagerWebhook)
 
 	return m
 }
+
+type BadRequestJSONResponse Error
+
+type InternalErrorJSONResponse Error
+
+type UnavailableJSONResponse Error
 
 type SendNotificationRequestObject struct {
 	Body *SendNotificationJSONRequestBody
@@ -256,11 +345,87 @@ func (response SendNotification500JSONResponse) VisitSendNotificationResponse(w 
 	return err
 }
 
+type SendNotification503JSONResponse struct{ UnavailableJSONResponse }
+
+func (response SendNotification503JSONResponse) VisitSendNotificationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnavailableJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReceiveAlertmanagerWebhookRequestObject struct {
+	ServiceId string `json:"service_id"`
+	Body      *ReceiveAlertmanagerWebhookJSONRequestBody
+}
+
+type ReceiveAlertmanagerWebhookResponseObject interface {
+	VisitReceiveAlertmanagerWebhookResponse(w http.ResponseWriter) error
+}
+
+type ReceiveAlertmanagerWebhook200Response struct {
+}
+
+func (response ReceiveAlertmanagerWebhook200Response) VisitReceiveAlertmanagerWebhookResponse(w http.ResponseWriter) error {
+	w.WriteHeader(200)
+	return nil
+}
+
+type ReceiveAlertmanagerWebhook400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ReceiveAlertmanagerWebhook400JSONResponse) VisitReceiveAlertmanagerWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReceiveAlertmanagerWebhook500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response ReceiveAlertmanagerWebhook500JSONResponse) VisitReceiveAlertmanagerWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReceiveAlertmanagerWebhook503JSONResponse struct{ UnavailableJSONResponse }
+
+func (response ReceiveAlertmanagerWebhook503JSONResponse) VisitReceiveAlertmanagerWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnavailableJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// SendNotification Send a notification
 	// (POST /notify)
 	SendNotification(ctx context.Context, request SendNotificationRequestObject) (SendNotificationResponseObject, error)
+	// ReceiveAlertmanagerWebhook Receive alerts from Alertmanager or Grafana
+	// (POST /webhooks/alertmanager/{service_id})
+	ReceiveAlertmanagerWebhook(ctx context.Context, request ReceiveAlertmanagerWebhookRequestObject) (ReceiveAlertmanagerWebhookResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -339,23 +504,67 @@ func (sh *strictHandler) SendNotification(w http.ResponseWriter, r *http.Request
 	}
 }
 
+// ReceiveAlertmanagerWebhook operation middleware
+func (sh *strictHandler) ReceiveAlertmanagerWebhook(w http.ResponseWriter, r *http.Request, serviceId string) {
+	var request ReceiveAlertmanagerWebhookRequestObject
+
+	request.ServiceId = serviceId
+
+	var body ReceiveAlertmanagerWebhookJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ReceiveAlertmanagerWebhook(ctx, request.(ReceiveAlertmanagerWebhookRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ReceiveAlertmanagerWebhook")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ReceiveAlertmanagerWebhookResponseObject); ok {
+		if err := validResponse.VisitReceiveAlertmanagerWebhookResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // Base64 encoded, compressed with deflate, json marshaled OpenAPI spec.
 // Stored as a slice of fixed-width chunks rather than one concatenated
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
+	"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",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

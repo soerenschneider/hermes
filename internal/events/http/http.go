@@ -31,27 +31,55 @@ type HttpServer struct {
 	clientCaCertFile string
 }
 
-func (s *HttpServer) SendNotification(ctx context.Context, request SendNotificationRequestObject) (SendNotificationResponseObject, error) {
+func (s *HttpServer) SendNotification(_ context.Context, request SendNotificationRequestObject) (SendNotificationResponseObject, error) {
+	if request.Body == nil {
+		return SendNotification400JSONResponse{Error: "empty body"}, nil
+	}
+
 	msg := domain.NotificationRequest{
 		ServiceId: request.Body.ServiceId,
 		Subject:   request.Body.Subject,
 		Message:   request.Body.Message,
 	}
 
-	if err := s.dispatcher.Accept(msg, "http"); err != nil {
-		_, isValidationErr := err.(validator.ValidationErrors)
-		if isValidationErr {
-			return SendNotification400JSONResponse{Error: "validation error"}, nil
-		}
-
-		if errors.Is(err, notification.ErrServiceNotFound) {
-			return SendNotification400JSONResponse{Error: "service_id not found"}, nil
-		}
-
+	status, text := acceptStatus(s.dispatcher.Accept(msg, "http"))
+	switch status {
+	case statusAccepted:
+		return SendNotification200Response{}, nil
+	case statusBadRequest:
+		return SendNotification400JSONResponse{Error: text}, nil
+	case statusUnavailable:
+		return SendNotification503JSONResponse{UnavailableJSONResponse{Error: text}}, nil
+	case statusInternalError:
 		return SendNotification500JSONResponse{}, nil
 	}
+	return nil, fmt.Errorf("unexpected accept result %d", status)
+}
 
-	return SendNotification200Response{}, nil
+type acceptResult int
+
+const (
+	statusAccepted acceptResult = iota
+	statusBadRequest
+	statusUnavailable
+	statusInternalError
+)
+
+// acceptStatus maps the dispatcher's answer to a response class and an error text.
+func acceptStatus(err error) (acceptResult, string) {
+	var validationErrs validator.ValidationErrors
+	switch {
+	case err == nil:
+		return statusAccepted, ""
+	case errors.As(err, &validationErrs):
+		return statusBadRequest, "validation error"
+	case errors.Is(err, notification.ErrServiceNotFound):
+		return statusBadRequest, "service_id not found"
+	case errors.Is(err, notification.ErrShuttingDown):
+		return statusUnavailable, "shutting down, retry later"
+	default:
+		return statusInternalError, "internal error"
+	}
 }
 
 type HttpServerOpts func(*HttpServer) error

@@ -14,10 +14,51 @@ import (
 	"net/url"
 	"path"
 	"strings"
+	"time"
 
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/oapi-codegen/runtime"
 )
+
+// Alert defines model for Alert.
+type Alert struct {
+	Annotations  KV        `json:"annotations,omitempty"`
+	EndsAt       time.Time `json:"endsAt,omitempty"`
+	Fingerprint  string    `json:"fingerprint,omitempty"`
+	GeneratorURL string    `json:"generatorURL,omitempty"`
+	Labels       KV        `json:"labels"`
+	StartsAt     time.Time `json:"startsAt,omitempty"`
+
+	// Status Example: firing
+	Status string `json:"status" validate:"required,oneof=firing resolved"`
+}
+
+// AlertmanagerWebhook Alertmanager webhook payload (version 4). Grafana sends a superset of it.
+type AlertmanagerWebhook struct {
+	Alerts            []Alert `json:"alerts" validate:"required,min=1,dive"`
+	CommonAnnotations KV      `json:"commonAnnotations,omitempty"`
+	CommonLabels      KV      `json:"commonLabels,omitempty"`
+	ExternalURL       string  `json:"externalURL,omitempty"`
+	GroupKey          string  `json:"groupKey,omitempty"`
+	GroupLabels       KV      `json:"groupLabels,omitempty"`
+	Receiver          string  `json:"receiver,omitempty"`
+
+	// Status Example: firing
+	Status string `json:"status" validate:"required,oneof=firing resolved"`
+
+	// TruncatedAlerts Number of alerts left out because of max_alerts.
+	TruncatedAlerts int    `json:"truncatedAlerts,omitempty"`
+	Version         string `json:"version,omitempty"`
+}
+
+// Error defines model for Error.
+type Error struct {
+	// Error Example: service_id not found
+	Error string `json:"error,omitempty"`
+}
+
+// KV defines model for KV.
+type KV map[string]string
 
 // NotificationRequest defines model for NotificationRequest.
 type NotificationRequest struct {
@@ -42,8 +83,20 @@ type NotificationRequest struct {
 	Subject string `json:"subject" validate:"required"`
 }
 
+// BadRequest defines model for BadRequest.
+type BadRequest = Error
+
+// InternalError defines model for InternalError.
+type InternalError = Error
+
+// Unavailable defines model for Unavailable.
+type Unavailable = Error
+
 // SendNotificationJSONRequestBody defines body for SendNotification for application/json ContentType.
 type SendNotificationJSONRequestBody = NotificationRequest
+
+// ReceiveAlertmanagerWebhookJSONRequestBody defines body for ReceiveAlertmanagerWebhook for application/json ContentType.
+type ReceiveAlertmanagerWebhookJSONRequestBody = AlertmanagerWebhook
 
 // RequestEditorFn is the function signature for the RequestEditor callback function
 type RequestEditorFn func(ctx context.Context, req *http.Request) error
@@ -136,6 +189,28 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /notify (the `SendNotification` operationId).
 	SendNotification(ctx context.Context, body SendNotificationJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ReceiveAlertmanagerWebhookWithBody Receive alerts from Alertmanager or Grafana
+	//
+	// Webhook receiver for Prometheus Alertmanager (webhook_configs) and Grafana's webhook
+	// contact point. Each request becomes one notification for the service(s) in the path.
+	// Returns 503 while hermes shuts down, so the sender retries.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /webhooks/alertmanager/{service_id} (the `ReceiveAlertmanagerWebhook` operationId).
+	ReceiveAlertmanagerWebhookWithBody(ctx context.Context, serviceId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ReceiveAlertmanagerWebhook Receive alerts from Alertmanager or Grafana
+	//
+	// Webhook receiver for Prometheus Alertmanager (webhook_configs) and Grafana's webhook
+	// contact point. Each request becomes one notification for the service(s) in the path.
+	// Returns 503 while hermes shuts down, so the sender retries.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /webhooks/alertmanager/{service_id} (the `ReceiveAlertmanagerWebhook` operationId).
+	ReceiveAlertmanagerWebhook(ctx context.Context, serviceId string, body ReceiveAlertmanagerWebhookJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 }
 
 // SendNotificationWithBody Send a notification
@@ -176,6 +251,48 @@ func (c *Client) SendNotification(ctx context.Context, body SendNotificationJSON
 	return c.Client.Do(req)
 }
 
+// ReceiveAlertmanagerWebhookWithBody Receive alerts from Alertmanager or Grafana
+//
+// Webhook receiver for Prometheus Alertmanager (webhook_configs) and Grafana's webhook
+// contact point. Each request becomes one notification for the service(s) in the path.
+// Returns 503 while hermes shuts down, so the sender retries.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /webhooks/alertmanager/{service_id} (the `ReceiveAlertmanagerWebhook` operationId).
+func (c *Client) ReceiveAlertmanagerWebhookWithBody(ctx context.Context, serviceId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReceiveAlertmanagerWebhookRequestWithBody(c.Server, serviceId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ReceiveAlertmanagerWebhook Receive alerts from Alertmanager or Grafana
+//
+// Webhook receiver for Prometheus Alertmanager (webhook_configs) and Grafana's webhook
+// contact point. Each request becomes one notification for the service(s) in the path.
+// Returns 503 while hermes shuts down, so the sender retries.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /webhooks/alertmanager/{service_id} (the `ReceiveAlertmanagerWebhook` operationId).
+func (c *Client) ReceiveAlertmanagerWebhook(ctx context.Context, serviceId string, body ReceiveAlertmanagerWebhookJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReceiveAlertmanagerWebhookRequest(c.Server, serviceId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // NewSendNotificationRequest calls the generic SendNotification builder with application/json body
 func NewSendNotificationRequest(server string, body SendNotificationJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -197,6 +314,53 @@ func NewSendNotificationRequestWithBody(server string, contentType string, body 
 	}
 
 	operationPath := "/notify"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewReceiveAlertmanagerWebhookRequest calls the generic ReceiveAlertmanagerWebhook builder with application/json body
+func NewReceiveAlertmanagerWebhookRequest(server string, serviceId string, body ReceiveAlertmanagerWebhookJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewReceiveAlertmanagerWebhookRequestWithBody(server, serviceId, "application/json", bodyReader)
+}
+
+// NewReceiveAlertmanagerWebhookRequestWithBody constructs an http.Request for the ReceiveAlertmanagerWebhook method, with any body, and a specified content type
+func NewReceiveAlertmanagerWebhookRequestWithBody(server string, serviceId string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "service_id", serviceId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/webhooks/alertmanager/" + pathParam0
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -277,6 +441,28 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /notify (the `SendNotification` operationId).
 	SendNotificationWithResponse(ctx context.Context, body SendNotificationJSONRequestBody, reqEditors ...RequestEditorFn) (*SendNotificationResponse, error)
+
+	// ReceiveAlertmanagerWebhookWithBodyWithResponse Receive alerts from Alertmanager or Grafana
+	//
+	// Webhook receiver for Prometheus Alertmanager (webhook_configs) and Grafana's webhook
+	// contact point. Each request becomes one notification for the service(s) in the path.
+	// Returns 503 while hermes shuts down, so the sender retries.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /webhooks/alertmanager/{service_id} (the `ReceiveAlertmanagerWebhook` operationId).
+	ReceiveAlertmanagerWebhookWithBodyWithResponse(ctx context.Context, serviceId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReceiveAlertmanagerWebhookResponse, error)
+
+	// ReceiveAlertmanagerWebhookWithResponse Receive alerts from Alertmanager or Grafana
+	//
+	// Webhook receiver for Prometheus Alertmanager (webhook_configs) and Grafana's webhook
+	// contact point. Each request becomes one notification for the service(s) in the path.
+	// Returns 503 while hermes shuts down, so the sender retries.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /webhooks/alertmanager/{service_id} (the `ReceiveAlertmanagerWebhook` operationId).
+	ReceiveAlertmanagerWebhookWithResponse(ctx context.Context, serviceId string, body ReceiveAlertmanagerWebhookJSONRequestBody, reqEditors ...RequestEditorFn) (*ReceiveAlertmanagerWebhookResponse, error)
 }
 
 type SendNotificationResponse struct {
@@ -295,6 +481,8 @@ type SendNotificationResponse struct {
 		// Error Example: Internal server error.
 		Error *string `json:"error,omitempty"`
 	}
+	// JSON503 the response for an HTTP 503 `application/json` response
+	JSON503 *Unavailable
 }
 
 // GetJSON400 returns the response for an HTTP 400 `application/json` response
@@ -314,6 +502,11 @@ func (r SendNotificationResponse) GetJSON500() *struct {
 	Error *string `json:"error,omitempty"`
 } {
 	return r.JSON500
+}
+
+// GetJSON503 returns the response for an HTTP 503 `application/json` response
+func (r SendNotificationResponse) GetJSON503() *Unavailable {
+	return r.JSON503
 }
 
 // GetBody returns the raw response body bytes
@@ -339,6 +532,61 @@ func (r SendNotificationResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r SendNotificationResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ReceiveAlertmanagerWebhookResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *BadRequest
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *InternalError
+	// JSON503 the response for an HTTP 503 `application/json` response
+	JSON503 *Unavailable
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r ReceiveAlertmanagerWebhookResponse) GetJSON400() *BadRequest {
+	return r.JSON400
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r ReceiveAlertmanagerWebhookResponse) GetJSON500() *InternalError {
+	return r.JSON500
+}
+
+// GetJSON503 returns the response for an HTTP 503 `application/json` response
+func (r ReceiveAlertmanagerWebhookResponse) GetJSON503() *Unavailable {
+	return r.JSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r ReceiveAlertmanagerWebhookResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ReceiveAlertmanagerWebhookResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ReceiveAlertmanagerWebhookResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ReceiveAlertmanagerWebhookResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -373,6 +621,40 @@ func (c *ClientWithResponses) SendNotificationWithResponse(ctx context.Context, 
 		return nil, err
 	}
 	return ParseSendNotificationResponse(rsp)
+}
+
+// ReceiveAlertmanagerWebhookWithBodyWithResponse Receive alerts from Alertmanager or Grafana
+//
+// Webhook receiver for Prometheus Alertmanager (webhook_configs) and Grafana's webhook
+// contact point. Each request becomes one notification for the service(s) in the path.
+// Returns 503 while hermes shuts down, so the sender retries.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /webhooks/alertmanager/{service_id} (the `ReceiveAlertmanagerWebhook` operationId).
+func (c *ClientWithResponses) ReceiveAlertmanagerWebhookWithBodyWithResponse(ctx context.Context, serviceId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReceiveAlertmanagerWebhookResponse, error) {
+	rsp, err := c.ReceiveAlertmanagerWebhookWithBody(ctx, serviceId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReceiveAlertmanagerWebhookResponse(rsp)
+}
+
+// ReceiveAlertmanagerWebhookWithResponse Receive alerts from Alertmanager or Grafana
+//
+// Webhook receiver for Prometheus Alertmanager (webhook_configs) and Grafana's webhook
+// contact point. Each request becomes one notification for the service(s) in the path.
+// Returns 503 while hermes shuts down, so the sender retries.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /webhooks/alertmanager/{service_id} (the `ReceiveAlertmanagerWebhook` operationId).
+func (c *ClientWithResponses) ReceiveAlertmanagerWebhookWithResponse(ctx context.Context, serviceId string, body ReceiveAlertmanagerWebhookJSONRequestBody, reqEditors ...RequestEditorFn) (*ReceiveAlertmanagerWebhookResponse, error) {
+	rsp, err := c.ReceiveAlertmanagerWebhook(ctx, serviceId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReceiveAlertmanagerWebhookResponse(rsp)
 }
 
 // ParseSendNotificationResponse parses an HTTP response from a SendNotificationWithResponse call
@@ -415,6 +697,56 @@ func ParseSendNotificationResponse(rsp *http.Response) (*SendNotificationRespons
 		}
 		response.JSON500 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Unavailable
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseReceiveAlertmanagerWebhookResponse parses an HTTP response from a ReceiveAlertmanagerWebhookWithResponse call
+func ParseReceiveAlertmanagerWebhookResponse(rsp *http.Response) (*ReceiveAlertmanagerWebhookResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ReceiveAlertmanagerWebhookResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequest
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest InternalError
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Unavailable
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON503 = &dest
+
 	}
 
 	return response, nil
@@ -425,18 +757,29 @@ func ParseSendNotificationResponse(rsp *http.Response) (*SendNotificationRespons
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
+	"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",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

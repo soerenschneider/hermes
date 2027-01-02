@@ -48,8 +48,140 @@ paths:
                   error:
                     type: string
                     example: "Internal server error."
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /webhooks/alertmanager/{service_id}:
+    post:
+      summary: Receive alerts from Alertmanager or Grafana
+      description: |
+        Webhook receiver for Prometheus Alertmanager (webhook_configs) and Grafana's webhook
+        contact point. Each request becomes one notification for the service(s) in the path.
+        Returns 503 while hermes shuts down, so the sender retries.
+      operationId: receiveAlertmanagerWebhook
+      parameters:
+        - name: service_id
+          in: path
+          required: true
+          description: The service to notify, several separated by commas.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AlertmanagerWebhook'
+      responses:
+        '200':
+          description: Alerts accepted
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
 components:
+  responses:
+    BadRequest:
+      description: Bad request (validation errors)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    InternalError:
+      description: Internal server error
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Unavailable:
+      description: Shutting down, retry later
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
   schemas:
+    Error:
+      type: object
+      properties:
+        error:
+          type: string
+          x-go-type-skip-optional-pointer: true
+          example: "service_id not found"
+    AlertmanagerWebhook:
+      type: object
+      description: Alertmanager webhook payload (version 4). Grafana sends a superset of it.
+      required:
+        - status
+        - alerts
+      properties:
+        version:
+          type: string
+          x-go-type-skip-optional-pointer: true
+        groupKey:
+          type: string
+          x-go-type-skip-optional-pointer: true
+        truncatedAlerts:
+          type: integer
+          description: Number of alerts left out because of max_alerts.
+          x-go-type-skip-optional-pointer: true
+        status:
+          type: string
+          example: firing
+          x-oapi-codegen-extra-tags:
+            validate: required,oneof=firing resolved
+        receiver:
+          type: string
+          x-go-type-skip-optional-pointer: true
+        groupLabels:
+          $ref: '#/components/schemas/KV'
+        commonLabels:
+          $ref: '#/components/schemas/KV'
+        commonAnnotations:
+          $ref: '#/components/schemas/KV'
+        externalURL:
+          type: string
+          x-go-type-skip-optional-pointer: true
+        alerts:
+          type: array
+          items:
+            $ref: '#/components/schemas/Alert'
+          x-oapi-codegen-extra-tags:
+            validate: required,min=1,dive
+    Alert:
+      type: object
+      required:
+        - status
+        - labels
+      properties:
+        status:
+          type: string
+          example: firing
+          x-oapi-codegen-extra-tags:
+            validate: required,oneof=firing resolved
+        labels:
+          $ref: '#/components/schemas/KV'
+        annotations:
+          $ref: '#/components/schemas/KV'
+        startsAt:
+          type: string
+          format: date-time
+          x-go-type-skip-optional-pointer: true
+        endsAt:
+          type: string
+          format: date-time
+          x-go-type-skip-optional-pointer: true
+        generatorURL:
+          type: string
+          x-go-type-skip-optional-pointer: true
+        fingerprint:
+          type: string
+          x-go-type-skip-optional-pointer: true
+    KV:
+      type: object
+      additionalProperties:
+        type: string
+      x-go-type-skip-optional-pointer: true
     NotificationRequest:
       type: object
       required:
