@@ -14,6 +14,7 @@ type Config struct {
 	Awtrix   []AwtrixConf   `yaml:"awtrix" validate:"dive"`
 	Telegram []TelegramConf `yaml:"telegram" validate:"dive"`
 	Email    []EmailConf    `yaml:"email" validate:"dive"`
+	Webhook  []WebhookConf  `yaml:"webhook" validate:"dive"`
 
 	EventSourceImpl []string   `yaml:"events_impl" validate:"required,dive,oneof=kafka rabbitmq http smtp"`
 	Kafka           *KafkaConf `yaml:"kafka"`
@@ -60,6 +61,18 @@ type EmailConf struct {
 
 	Password     string `yaml:"password" validate:"required_without=PasswordFile"`
 	PasswordFile string `yaml:"password_file" validate:"required_without=Password,omitempty,file"`
+}
+
+// WebhookConf sends notifications to any HTTP endpoint. The body is a text/template with
+// .Subject and .Message; the json function renders a value as a JSON literal.
+type WebhookConf struct {
+	ServiceUri      string            `yaml:"uri" validate:"required"`
+	Url             string            `yaml:"url" validate:"required,http_url"`
+	Method          string            `yaml:"method" validate:"omitempty,oneof=POST PUT PATCH"`
+	Headers         map[string]string `yaml:"headers"`
+	BodyTemplate    string            `yaml:"body_template"`
+	BearerToken     string            `yaml:"bearer_token" validate:"excluded_with=BearerTokenFile"`
+	BearerTokenFile string            `yaml:"bearer_token_file" validate:"excluded_with=BearerToken,omitempty,file"`
 }
 
 type KafkaConf struct {

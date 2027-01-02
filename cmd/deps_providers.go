@@ -24,6 +24,7 @@ func buildProviders(conf *config.Config) (map[string]notification.NotificationPr
 	errs = multierr.Append(errs, buildAwtrix(conf, ret))
 	errs = multierr.Append(errs, buildTelegram(conf, ret))
 	errs = multierr.Append(errs, buildEmail(conf, ret))
+	errs = multierr.Append(errs, buildWebhooks(conf, ret))
 	return ret, errs
 }
 
@@ -124,6 +125,41 @@ func buildEmail(conf *config.Config, n map[string]notification.NotificationProvi
 			continue
 		}
 		n[e.ServiceUri] = mail
+	}
+
+	return errs
+}
+
+func buildWebhooks(conf *config.Config, n map[string]notification.NotificationProvider) error {
+	var errs error
+	for _, w := range conf.Webhook {
+		opts := []notification.WebhookOpts{notification.WithHeaders(w.Headers)}
+		if w.Method != "" {
+			opts = append(opts, notification.WithMethod(w.Method))
+		}
+		if w.BodyTemplate != "" {
+			opts = append(opts, notification.WithBodyTemplate(w.BodyTemplate))
+		}
+		if w.BearerToken != "" || w.BearerTokenFile != "" {
+			token, err := returnValueOrFileContent(w.BearerToken, w.BearerTokenFile)
+			if err != nil {
+				errs = multierr.Append(errs, err)
+				continue
+			}
+			opts = append(opts, notification.WithBearerToken(token))
+		}
+
+		webhook, err := notification.NewWebhook(w.Url, defaultHttpClient, opts...)
+		if err != nil {
+			errs = multierr.Append(errs, fmt.Errorf("can not build webhook notifier %q: %w", w.ServiceUri, err))
+			continue
+		}
+
+		if _, ok := n[w.ServiceUri]; ok {
+			errs = multierr.Append(errs, fmt.Errorf("not adding webhook notification: serviceUri %q already registered", w.ServiceUri))
+			continue
+		}
+		n[w.ServiceUri] = webhook
 	}
 
 	return errs
