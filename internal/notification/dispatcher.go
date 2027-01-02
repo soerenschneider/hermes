@@ -80,11 +80,18 @@ func (d *NotificationDispatcher) Accept(notification domain.NotificationRequest,
 		return err
 	}
 
-	if !d.hasServiceDefined(notification.ServiceId) {
-		return fmt.Errorf("no dead letter queue defined and service %q is unknown: %w", notification.ServiceId, ErrServiceNotFound)
+	// service_id may name several services, separated by commas: all must exist
+	notifications := domain.FromNotification(notification)
+	if len(notifications) == 0 {
+		return fmt.Errorf("no service in %q: %w", notification.ServiceId, ErrServiceNotFound)
+	}
+	for _, n := range notifications {
+		if !d.hasServiceDefined(n.ServiceId) {
+			return fmt.Errorf("no dead letter queue defined and service %q is unknown: %w", n.ServiceId, ErrServiceNotFound)
+		}
 	}
 
-	return d.enqueue(domain.FromNotification(notification)...)
+	return d.enqueue(notifications...)
 }
 
 // enqueue hands notifications to the workers. It blocks while the buffer is full and

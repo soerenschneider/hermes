@@ -161,3 +161,19 @@ func TestDispatcher_QueuedMessageForRemovedService(t *testing.T) {
 	require.NoError(t, d.Shutdown(context.Background()))
 	assert.EqualValues(t, 0, provider.sent.Load())
 }
+
+func TestDispatcher_AcceptSeveralServices(t *testing.T) {
+	a, b := &countingProvider{}, &countingProvider{}
+	d, err := NewDispatcher(map[string]NotificationProvider{"a": a, "b": b}, &memQueue{})
+	require.NoError(t, err)
+	d.Start(1)
+
+	require.NoError(t, d.Accept(domain.NotificationRequest{ServiceId: "a, b", Subject: "s", Message: "m"}, "test"))
+	// all or nothing: one unknown service rejects the request
+	assert.ErrorIs(t, d.Accept(domain.NotificationRequest{ServiceId: "a,unknown", Subject: "s", Message: "m"}, "test"), ErrServiceNotFound)
+	assert.ErrorIs(t, d.Accept(domain.NotificationRequest{ServiceId: " , ", Subject: "s", Message: "m"}, "test"), ErrServiceNotFound)
+
+	require.NoError(t, d.Shutdown(context.Background()))
+	assert.EqualValues(t, 1, a.sent.Load())
+	assert.EqualValues(t, 1, b.sent.Load())
+}
