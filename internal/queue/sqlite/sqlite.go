@@ -42,7 +42,7 @@ func (q *SQLiteQueue) Offer(ctx context.Context, item domain.Notification) error
 		Message:   item.Message,
 		ServiceID: item.ServiceId,
 		Retries:   int64(item.UnsuccessfulAttempts),
-		RetryDate: item.RetryDate,
+		RetryDate: item.RetryDate.UTC(),
 	}
 	return q.generated.Insert(ctx, params)
 }

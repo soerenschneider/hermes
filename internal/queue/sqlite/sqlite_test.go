@@ -2,6 +2,7 @@ package sqlite
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"path/filepath"
 	"sync"
@@ -86,6 +87,36 @@ func TestSQLiteQueue_ConcurrentOffer(t *testing.T) {
 			cnt, err := db.GetMessageCount(ctx)
 			require.NoError(t, err)
 			assert.Equal(t, int64(items), cnt)
+		})
+	}
+}
+
+// Retry dates carry the local UTC offset. They must be compared as instants with the
+// database's UTC clock, not as strings, otherwise retries run hours late east of UTC
+// and hours early west of it.
+func TestSQLiteQueue_RetryDateTimezones(t *testing.T) {
+	ctx := context.Background()
+	for _, offsetHours := range []int{-10, -1, 0, 1, 5, 14} {
+		loc := time.FixedZone("test", offsetHours*3600)
+		t.Run(loc.String()+fmt.Sprint(offsetHours), func(t *testing.T) {
+			db, err := New(":memory:")
+			require.NoError(t, err)
+
+			require.NoError(t, db.Offer(ctx, domain.Notification{
+				ServiceId: "svc", Subject: "due", Message: "due",
+				RetryDate: time.Now().Add(-time.Minute).In(loc),
+			}))
+			require.NoError(t, db.Offer(ctx, domain.Notification{
+				ServiceId: "svc", Subject: "later", Message: "later",
+				RetryDate: time.Now().Add(30 * time.Minute).In(loc),
+			}))
+
+			read, err := db.Get(ctx)
+			require.NoError(t, err)
+			assert.Equal(t, "due", read.Subject)
+
+			_, err = db.Get(ctx)
+			require.ErrorIs(t, err, sql.ErrNoRows, "message scheduled in 30 minutes must not be returned yet")
 		})
 	}
 }

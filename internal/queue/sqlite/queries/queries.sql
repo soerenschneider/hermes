@@ -5,7 +5,8 @@ DELETE FROM
 WHERE id = (
     SELECT id
     FROM messages
-    WHERE retry_date <= CURRENT_TIMESTAMP
+    -- compare instants, not strings: retry_date carries a UTC offset, CURRENT_TIMESTAMP does not
+    WHERE unixepoch(retry_date) <= unixepoch('now')
     ORDER BY insertion_date ASC
     LIMIT 1
     )
