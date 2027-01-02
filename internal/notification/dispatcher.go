@@ -37,6 +37,7 @@ type NotificationDispatcher struct {
 
 	acceptBuffer    chan domain.Notification
 	deadLetterQueue NotificationProvider
+	dedup           *deduplicator
 
 	// mu guards closing acceptBuffer: senders hold the read lock, Shutdown the write lock.
 	mu     sync.RWMutex
@@ -91,6 +92,20 @@ func (d *NotificationDispatcher) Accept(notification domain.NotificationRequest,
 		}
 	}
 
+	if d.dedup != nil {
+		unique := notifications[:0]
+		for _, n := range notifications {
+			if d.dedup.isDuplicate(n) {
+				metrics.NotificationsDeduplicated.WithLabelValues(n.ServiceId).Inc()
+				log.Debug().Str("service", n.ServiceId).Str("source", eventSource).Msg("dropping duplicate notification")
+				continue
+			}
+			unique = append(unique, n)
+		}
+		notifications = unique
+	}
+
+	// notifications from the retry queue are enqueued directly and never deduplicated
 	return d.enqueue(notifications...)
 }
 

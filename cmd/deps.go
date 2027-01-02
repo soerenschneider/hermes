@@ -13,7 +13,7 @@ func (d *Deps) buildCortex(conf *config.Config) (*notification.NotificationDispa
 		return nil, err
 	}
 
-	var opts []notification.DispatcherOpts
+	opts := []notification.DispatcherOpts{notification.WithDeduplication(conf.DedupWindow)}
 	if len(conf.DeadLetterQueue) > 0 {
 		opts = append(opts, notification.WithDeadLetterQueue(conf.DeadLetterQueue))
 	}

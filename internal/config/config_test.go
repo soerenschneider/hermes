@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -29,4 +30,19 @@ email:
 	assert.Equal(t, "hermes@example.com", conf.Email[0].Sender)
 	assert.Equal(t, "smtp.example.com:587", conf.Email[0].Host)
 	assert.Equal(t, []string{"me@example.com"}, conf.Email[0].Receivers)
+}
+
+func TestRead_DedupWindow(t *testing.T) {
+	for content, want := range map[string]time.Duration{
+		"events_impl: [http]\n":                    5 * time.Minute,
+		"events_impl: [http]\ndedup_window: 30s\n": 30 * time.Second,
+		"events_impl: [http]\ndedup_window: 0s\n":  0,
+	} {
+		file := filepath.Join(t.TempDir(), "hermes.yaml")
+		require.NoError(t, os.WriteFile(file, []byte(content), 0o600))
+
+		conf, err := Read(file)
+		require.NoError(t, err)
+		assert.Equal(t, want, conf.DedupWindow, content)
+	}
 }

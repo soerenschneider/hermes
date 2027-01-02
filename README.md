@@ -139,6 +139,17 @@ webhook:
     # without body_template: {"subject": "...", "message": "..."}
 ```
 
+## Deduplication
+A notification identical to one accepted within the last 5 minutes (same service, subject
+and message) is dropped, e.g. a cron job that fails every minute notifies once every 5
+minutes. The window starts at the first occurrence, duplicates do not extend it. Retries
+from the queue are never dropped. Dropped notifications are counted in
+`hermes_notification_deduplicated_total`; the state is kept in memory.
+
+```yaml
+dedup_window: 5m   # default, 0s disables deduplication
+```
+
 ## Observability
 Head over to the [metrics](docs/metrics.md) to see more details.
 

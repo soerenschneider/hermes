@@ -2,6 +2,7 @@ package config
 
 import (
 	"os"
+	"time"
 
 	"gopkg.in/yaml.v3"
 )
@@ -9,6 +10,8 @@ import (
 type Config struct {
 	Db              *DbConf `yaml:"db"`
 	DeadLetterQueue string  `yaml:"dead_letter_queue,omitempty"`
+	// DedupWindow drops notifications identical to one accepted within the window, 0 disables it.
+	DedupWindow time.Duration `yaml:"dedup_window" validate:"gte=0"`
 
 	Gotify   []GotifyConf   `yaml:"gotify" validate:"dive"`
 	Awtrix   []AwtrixConf   `yaml:"awtrix" validate:"dive"`
@@ -139,6 +142,7 @@ func getDefaultConfig() *Config {
 			Address: "0.0.0.0:8080",
 		},
 		MetricsAddr: "0.0.0.0:9223",
+		DedupWindow: 5 * time.Minute,
 	}
 }
 

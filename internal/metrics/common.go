@@ -32,6 +32,13 @@ var (
 		Help:      "Total amount of retries for sending notification",
 	}, []string{"service"})
 
+	NotificationsDeduplicated = promauto.NewCounterVec(prometheus.CounterOpts{
+		Namespace: namespace,
+		Subsystem: subsystemNotification,
+		Name:      "deduplicated_total",
+		Help:      "Total notifications dropped as duplicates of one accepted within the deduplication window",
+	}, []string{"service"})
+
 	NotificationDispatchTime = promauto.NewHistogramVec(prometheus.HistogramOpts{
 		Namespace: namespace,
 		Subsystem: subsystemNotification,
