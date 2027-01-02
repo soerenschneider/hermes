@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -90,12 +91,23 @@ func main() {
 		log.Fatal().Err(err).Msg("could not build event sources")
 	}
 
-	run(deps)
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	err = run(ctx, deps)
+	stop()
+	if err != nil {
+		os.Exit(1)
+	}
 }
 
-func run(deps *Deps) {
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-	defer stop()
+// errSourceFailed marks an event source that failed to start or stopped unexpectedly.
+var errSourceFailed = errors.New("event source failed")
+
+// run starts all components and shuts them down when ctx is cancelled. If an event source
+// fails, it shuts down the others as well and returns the error, so hermes exits non-zero
+// instead of running without one of its inputs.
+func run(parent context.Context, deps *Deps) error {
+	ctx, cancel := context.WithCancelCause(parent)
+	defer cancel(nil)
 
 	deps.cortex.Start(dispatcherWorkers)
 
@@ -104,9 +116,14 @@ func run(deps *Deps) {
 		sources.Add(1)
 		go func() {
 			defer sources.Done()
-			if err := eventSource.Listen(ctx, deps.cortex); err != nil {
-				log.Error().Err(err).Msg("listening on event source failed")
+			err := eventSource.Listen(ctx, deps.cortex)
+			if ctx.Err() != nil {
+				return // shutting down
 			}
+			if err == nil {
+				err = errors.New("stopped unexpectedly")
+			}
+			cancel(fmt.Errorf("%w: %T: %w", errSourceFailed, eventSource, err))
 		}()
 	}
 
@@ -115,15 +132,21 @@ func run(deps *Deps) {
 	}
 
 	<-ctx.Done()
-	log.Info().Msg("Caught signal, shutting down gracefully")
+	failure := context.Cause(ctx)
+	if !errors.Is(failure, errSourceFailed) {
+		failure = nil
+		log.Info().Msg("Caught signal, shutting down gracefully")
+	} else {
+		log.Error().Err(failure).Msg("Shutting down")
+	}
 
 	// order matters: sources first, so nothing calls the dispatcher anymore, then the
 	// dispatcher, which writes undelivered notifications to the queue, then the queue
 	sources.Wait()
 	log.Info().Msg("Event sources stopped")
 
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
-	defer cancel()
+	shutdownCtx, cancelShutdown := context.WithTimeout(context.Background(), shutdownTimeout)
+	defer cancelShutdown()
 	if err := deps.cortex.Shutdown(shutdownCtx); err != nil {
 		log.Error().Err(err).Msg("could not shut down dispatcher cleanly")
 	}
@@ -132,6 +155,7 @@ func run(deps *Deps) {
 		log.Error().Err(err).Msg("could not close queue")
 	}
 	log.Info().Msg("All components shut down, bye!")
+	return failure
 }
 
 func parseFlags() {
