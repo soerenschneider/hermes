@@ -98,6 +98,47 @@ used, e.g. [nullmailer](https://github.com/bruceg/nullmailer) (queues and retrie
 hermes is unreachable, only its queue runner needs access to the private key) or
 [msmtp](https://marlam.de/msmtp/) (`tls_cert_file` / `tls_key_file`).
 
+## Alerts from Alertmanager and Grafana
+The http event source accepts Alertmanager webhooks at `/webhooks/alertmanager/<service>`,
+several services separated by commas. Grafana's webhook contact point sends the same
+payload, so it works with the same URL. Every request becomes one notification, with a
+subject like `[FIRING:2] HighLatency api` and one paragraph per alert (summary,
+description, labels, link). While hermes shuts down it answers `503`, so the sender retries.
+
+```yaml
+# alertmanager.yml
+receivers:
+  - name: hermes
+    webhook_configs:
+      - url: http://hermes:8080/webhooks/alertmanager/telegram,email
+        max_alerts: 10
+```
+
+## Sending to any HTTP endpoint
+The `webhook` provider sends notifications to any HTTP endpoint, which covers services
+without a dedicated provider, such as ntfy, Slack, Discord or Matrix bridges. The body is a
+[text/template](https://pkg.go.dev/text/template) with `.Subject` and `.Message`; `json`
+renders a value as a quoted, escaped JSON string. Any 2xx status counts as delivered.
+
+```yaml
+webhook:
+  - uri: ntfy
+    url: https://ntfy.sh
+    bearer_token_file: /etc/hermes/ntfy-token   # optional, or bearer_token
+    body_template: '{"topic": "alerts", "title": {{ json .Subject }}, "message": {{ json .Message }}}'
+
+  - uri: slack
+    url: https://hooks.slack.com/services/T000/B000/XXXX
+    body_template: '{"text": {{ json (printf "*%s*\n%s" .Subject .Message) }}}'
+
+  - uri: custom
+    url: https://example.com/hook
+    method: PUT               # POST (default), PUT or PATCH
+    headers:
+      X-Source: hermes        # Content-Type defaults to application/json
+    # without body_template: {"subject": "...", "message": "..."}
+```
+
 ## Observability
 Head over to the [metrics](docs/metrics.md) to see more details.
 
